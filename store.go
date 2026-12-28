@@ -288,10 +288,17 @@ func (s *FilesystemStore) load(session *Session) error {
 
 // delete session file
 func (s *FilesystemStore) erase(session *Session) error {
+	// A session that was never saved has no file to delete. Without this
+	// check, filepath.Base("") is ".", so erase would remove a file named
+	// "session_." in the store directory.
+	if session.ID == "" {
+		return nil
+	}
+
 	filename := filepath.Join(s.path, sessionFilePrefix+filepath.Base(session.ID))
 
-	fileMutex.RLock()
-	defer fileMutex.RUnlock()
+	fileMutex.Lock()
+	defer fileMutex.Unlock()
 
 	err := os.Remove(filename)
 	return err

@@ -8,6 +8,8 @@ import (
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -129,5 +131,40 @@ func TestGH8FilesystemStoreDelete2(t *testing.T) {
 	err = session.Save(req, w)
 	if err != nil {
 		t.Fatal("failed to delete session", err)
+	}
+}
+
+// Deleting a session that was never saved (empty ID) must not remove
+// any file from the store directory.
+func TestFilesystemStoreDeleteUnsavedSession(t *testing.T) {
+	dir := t.TempDir()
+	// filepath.Base("") is ".", so an unchecked erase would target this file.
+	unrelated := filepath.Join(dir, sessionFilePrefix+".")
+	if err := os.WriteFile(unrelated, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	store := NewFilesystemStore(dir, []byte("some key"))
+	req, err := http.NewRequest("GET", "http://www.example.com", nil)
+	if err != nil {
+		t.Fatal("failed to create request", err)
+	}
+	w := httptest.NewRecorder()
+
+	session, err := store.New(req, "hello")
+	if err != nil {
+		t.Fatal("failed to create session", err)
+	}
+	if session.ID != "" {
+		t.Fatalf("expected empty session ID, got %q", session.ID)
+	}
+
+	session.Options.MaxAge = -1
+	if err := session.Save(req, w); err != nil {
+		t.Fatal("failed to delete session", err)
+	}
+
+	if _, err := os.Stat(unrelated); err != nil {
+		t.Fatalf("unrelated file was removed: %v", err)
 	}
 }
